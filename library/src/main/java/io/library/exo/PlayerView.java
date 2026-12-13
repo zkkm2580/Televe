@@ -257,7 +257,7 @@ public class PlayerView extends FrameLayout {
                     if (w > 0 && h > 0 && (mVideoWidth != w || mVideoHeight != h)) {
                         mVideoWidth = w;
                         mVideoHeight = h;
-                        post(this::requestLayout);
+                        post(() -> requestLayout());
                     }
                 }
             };
@@ -295,7 +295,7 @@ public class PlayerView extends FrameLayout {
                 break;
             case MediaPlayer.Event.ESAdded:
             case MediaPlayer.Event.ESSelected:
-                post(this::readTrackInfo);
+                post(() -> readTrackInfo());
                 break;
             default:
                 break;
