@@ -36,8 +36,12 @@ dependencies {
     implementation 'androidx.annotation:annotation:1.7.1'
     implementation 'androidx.appcompat:appcompat:1.7.0'
 
-    // 媒体播放：VLC 全解码（硬解优先，软解兜底，内置 FFmpeg 解码器）
-    implementation 'org.videolan.android:libvlc-all:' + project.ext.vlcVersion
+    // 媒体播放
+    implementation 'androidx.media3:media3-exoplayer:' + project.ext.media3Version
+    implementation 'androidx.media3:media3-exoplayer-rtsp:' + project.ext.media3Version
+    implementation 'org.jellyfin.media3:media3-ffmpeg-decoder:1.6.1+2'
+    implementation 'androidx.media3:media3-common:' + project.ext.media3Version
+    implementation 'androidx.media3:media3-datasource:' + project.ext.media3Version
 
     testImplementation 'junit:junit:4.13.2'
 }

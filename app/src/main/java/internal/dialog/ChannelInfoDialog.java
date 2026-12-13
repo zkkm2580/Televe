@@ -17,12 +17,16 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.LinearLayout;
 
+import androidx.media3.common.Format;
+import androidx.media3.common.VideoSize;
+
 import java.util.Locale;
 
 import internal.playlist.Channel;
 import io.library.exo.PlayerView;
 import net.yonsm.televe.R;
 
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public class ChannelInfoDialog extends PanelDialog {
     private final PlayerView mPlayer;
     private final String mName;
@@ -103,30 +107,44 @@ public class ChannelInfoDialog extends PanelDialog {
         PlayerView.PlaybackInfo info = mPlayer.getPlaybackInfo();
         SpannableStringBuilder text = new SpannableStringBuilder();
         row(text, R.string.channel_url, mUrl);
-        if (info.error != null) row(text, R.string.channel_error, info.error);
+        if (info.error != null) row(text, R.string.channel_error, info.error.getErrorCodeName());
         String buffer = info.bufferedDurationMs >= 0
                 ? String.format(Locale.getDefault(), "%.1f s", info.bufferedDurationMs / 1000f) : null;
         SpannableStringBuilder videoText = new SpannableStringBuilder();
-        int width = info.width;
-        int height = info.height;
-        boolean hasVideo = width > 0 && height > 0;
-        row(videoText, R.string.channel_resolution, hasVideo ? width + " x " + height : null);
-        row(videoText, R.string.channel_frame_rate, info.frameRate > 0
-                ? String.format(Locale.getDefault(), "%.3f fps", info.frameRate) : null);
-        row(videoText, R.string.channel_mime, info.videoCodec);
-        row(videoText, R.string.channel_bitrate, info.videoBitrate > 0 ? bitrate(info.videoBitrate) : null);
-        row(videoText, R.string.channel_decoder, info.videoDecoder);
-        row(videoText, R.string.channel_decode_mode, info.videoDecoder != null
-                ? getContext().getString(R.string.channel_decode_hardware) : null);
-        if (info.videoDecoder != null) row(videoText, R.string.channel_buffer, buffer);
+        Format video = info.video;
+        VideoSize size = info.videoSize;
+        int width = size != null && size.width > 0 ? size.width : video != null ? video.width : -1;
+        int height = size != null && size.height > 0 ? size.height : video != null ? video.height : -1;
+        boolean hasVideo = video != null || width > 0 && height > 0;
+        row(videoText, R.string.channel_resolution, width > 0 && height > 0 ? width + " x " + height : null);
+        row(videoText, R.string.channel_frame_rate, video != null && video.frameRate > 0
+                ? String.format(Locale.getDefault(), "%.3f fps", video.frameRate) : null);
+        if (video != null && video.colorInfo != null
+                && video.colorInfo.isDataSpaceValid() && video.colorInfo.isBitdepthValid()) {
+            String color = video.colorInfo.toString();
+            if (color.startsWith("ColorInfo(") && color.endsWith(")"))
+                color = color.substring("ColorInfo(".length(), color.length() - 1);
+            row(videoText, R.string.channel_color, color);
+        }
+        format(videoText, video, info.videoDecoder);
+        row(videoText, R.string.channel_decode_mode, info.videoHardwareAccelerated == null ? null
+                : getContext().getString(info.videoHardwareAccelerated
+                ? R.string.channel_decode_hardware : R.string.channel_decode_software));
+        row(videoText, R.string.channel_decode_support, info.videoFormatSupported == null ? null
+                : getContext().getString(info.videoFormatSupported
+                ? R.string.channel_decode_supported : R.string.channel_decode_exceeded));
+        if (info.videoDecoder != null) {
+            row(videoText, R.string.channel_rendered_frames, info.renderedFrames);
+            row(videoText, R.string.channel_dropped_frames, info.droppedFrames);
+            row(videoText, R.string.channel_buffer, buffer);
+        }
         section(text, R.string.channel_video, videoText);
         SpannableStringBuilder audioText = new SpannableStringBuilder();
-        row(audioText, R.string.channel_mime, info.audioCodec);
-        row(audioText, R.string.channel_decoder, info.audioDecoder);
-        row(audioText, R.string.channel_bitrate, info.audioBitrate > 0 ? bitrate(info.audioBitrate) : null);
-        row(audioText, R.string.channel_sample_rate, info.audioSampleRate > 0 ? info.audioSampleRate + " Hz" : null);
-        row(audioText, R.string.channel_audio_channels, info.audioChannels > 0 ? info.audioChannels : null);
-        row(audioText, R.string.channel_language, info.audioLanguage);
+        Format audio = info.audio;
+        format(audioText, audio, info.audioDecoder);
+        row(audioText, R.string.channel_sample_rate, audio != null && audio.sampleRate > 0 ? audio.sampleRate + " Hz" : null);
+        row(audioText, R.string.channel_audio_channels, audio != null && audio.channelCount > 0 ? audio.channelCount : null);
+        row(audioText, R.string.channel_language, audio != null && !"und".equals(audio.language) ? audio.language : null);
         if (!hasVideo && audioText.length() > 0) row(audioText, R.string.channel_buffer, buffer);
         section(text, R.string.channel_audio, audioText);
         if (!TextUtils.equals(text, mText.getText())) mText.setText(text);
@@ -139,6 +157,14 @@ public class ChannelInfoDialog extends PanelDialog {
         text.append(getContext().getString(label));
         text.setSpan(new StyleSpan(Typeface.BOLD), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         text.append('\n').append(details);
+    }
+
+    private void format(SpannableStringBuilder text, Format format, String decoder) {
+        row(text, R.string.channel_mime, format != null ? format.sampleMimeType : null);
+        row(text, R.string.channel_codecs, format != null ? format.codecs : null);
+        row(text, R.string.channel_bitrate, format != null ? bitrate(format.averageBitrate) : null);
+        row(text, R.string.channel_peak_bitrate, format != null ? bitrate(format.peakBitrate) : null);
+        row(text, R.string.channel_decoder, decoder);
     }
 
     private String bitrate(int bits) {
