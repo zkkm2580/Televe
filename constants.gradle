@@ -5,5 +5,5 @@ project.ext {
     compileSdkVersion = 36
     targetSdkVersion = 36
 
-    media3Version = '1.6.1'
+    vlcVersion = '3.7.8'
 }

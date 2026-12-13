@@ -2,8 +2,6 @@ package net.yonsm.televe;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
-import androidx.media3.common.C;
-import androidx.media3.common.Tracks;
 import android.app.AlertDialog;
 import android.app.PictureInPictureParams;
 import android.annotation.SuppressLint;
@@ -1365,11 +1363,9 @@ public class TvActivity extends ComponentActivity {
         }
 
         @Override
-        public void onTracksChanged(Tracks tracks) {
-            if (!tracks.getGroups().isEmpty()) {
-                mAudioOnly = tracks.isTypeSelected(C.TRACK_TYPE_AUDIO) && !tracks.containsType(C.TRACK_TYPE_VIDEO);
-                updatePlaybackPresentation();
-            }
+        public void onTracksChanged(boolean hasVideo, boolean hasAudio) {
+            mAudioOnly = hasAudio && !hasVideo;
+            updatePlaybackPresentation();
         }
 
         @Override
