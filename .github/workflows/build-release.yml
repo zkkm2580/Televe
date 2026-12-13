@@ -1,0 +1,93 @@
+name: Build Release APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'library/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'constants.gradle'
+      - 'gradle/**'
+      - '.github/workflows/build-release.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK platform 36
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Generate temporary signing keystore
+        env:
+          STORE_PASS: ${{ secrets.RELEASE_STORE_PASSWORD || 'televe-release' }}
+          KEY_PASS: ${{ secrets.RELEASE_KEY_PASSWORD || 'televe-release' }}
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$GITHUB_WORKSPACE/app/ci-release.jks" \
+            -alias televe \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass "$STORE_PASS" -keypass "$KEY_PASS" \
+            -dname "CN=Televe CI, OU=Televe, O=Televe, L=NA, ST=NA, C=CN" >/dev/null
+          cat > "$GITHUB_WORKSPACE/local.properties" <<EOF
+          sdk.dir=$ANDROID_HOME
+          RELEASE_STORE_FILE=$GITHUB_WORKSPACE/app/ci-release.jks
+          RELEASE_STORE_PASSWORD=$STORE_PASS
+          RELEASE_KEY_ALIAS=televe
+          RELEASE_KEY_PASSWORD=$KEY_PASS
+          EOF
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Build release APKs
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Locate APKs
+        id: apks
+        run: |
+          echo "APK files:"
+          find app/build/outputs/apk/release -name '*.apk' -type f -print
+          COUNT=$(find app/build/outputs/apk/release -name '*.apk' -type f | wc -l)
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          test "$COUNT" -ge 1
+
+      - name: Version
+        id: ver
+        run: |
+          V=$(grep -oP "versionName '\K[^']+" app/build.gradle | head -1)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Version: $V"
+
+      - name: Create GitHub Release and upload APKs
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}-ci
+          name: Televe ${{ steps.ver.outputs.version }} (CI 构建)
+          body: |
+            由 GitHub Actions 自动构建。直播源已设为 `http://8.134.221.1/1/live.txt`。
+
+            - `Televe_${{ steps.ver.outputs.version }}_arm64-v8a.apk` — ARM64 设备
+            - `Televe_${{ steps.ver.outputs.version }}_armeabi-v7a.apk` — ARM32 设备
+            - `Televe_${{ steps.ver.outputs.version }}.apk` — 通用包（不确定架构时选这个）
+
+            使用 CI 临时签名密钥。若设备已安装其他签名的同包名应用，请先卸载再安装。
+          files: app/build/outputs/apk/release/*.apk
+          fail_on_unmatched_files: true
