@@ -29,11 +29,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK platform 36
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - name: Accept SDK licenses and install platform 36
+        shell: bash
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKMGR=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -1)
+          if [ -z "$SDKMGR" ]; then SDKMGR=$(command -v sdkmanager); fi
+          echo "sdkmanager=$SDKMGR"
+          yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+          "$SDKMGR" "platforms;android-36" "build-tools;36.0.0"
+          ls "$ANDROID_HOME/platforms"
 
       - name: Generate temporary signing keystore
         env:
